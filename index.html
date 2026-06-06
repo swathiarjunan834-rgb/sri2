@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Birthday Wish System</title>
+</head>
+<body>
+
+<h2>Upload Birthday Excel File</h2>
+
+<form action="/upload" method="POST" enctype="multipart/form-data">
+    <input type="file" name="excel" required>
+    <button type="submit">Upload</button>
+</form>
+
+</body>
+</html>
+const express = require("express");
+const multer = require("multer");
+const XLSX = require("xlsx");
+const cron = require("node-cron");
+const { Client } = require("whatsapp-web.js");
+const qrcode = require("qrcode-terminal");
+
+const app = express();
+
+app.use(express.static("public"));
+
+const storage = multer.diskStorage({
+    destination: function(req, file, cb) {
+        cb(null, "uploads/");
+    },
+    filename: function(req, file, cb) {
+        cb(null, "birthdays.xlsx");
+    }
+});
+
+const upload = multer({ storage: storage });
+
+const client = new Client();
+
+client.on("qr", (qr) => {
+    qrcode.generate(qr, { small: true });
+});
+
+client.on("ready", () => {
+    console.log("WhatsApp Connected Successfully!");
+});
+
+client.initialize();
+
+app.post("/upload", upload.single("excel"), (req, res) => {
+    res.send("Excel Uploaded Successfully");
+});
+
+function checkBirthdays() {
+
+    try {
+
+        const workbook = XLSX.readFile("uploads/birthdays.xlsx");
+
+        const sheet =
+        workbook.Sheets[workbook.SheetNames[0]];
+
+        const data =
+        XLSX.utils.sheet_to_json(sheet);
+
+        const today = new Date();
+
+        const day =
+        String(today.getDate()).padStart(2, "0");
+
+        const month =
+        String(today.getMonth() + 1).padStart(2, "0");
+
+        const currentDate = `${day}-${month}`;
+
+        console.log("Checking birthdays for:", currentDate);
+
+        data.forEach(person => {
+
+            if (person.Birthday === currentDate) {
+
+                const phone =
+                `91${person.Phone}@c.us`;
+
+                const message =
+                `Happy Birthday ${person.Name}! 🎉
+
+Wishing you a wonderful year ahead. Have a great day!`;
+
+                client.sendMessage(phone, message);
+
+                console.log(
+                    "Birthday wish sent to:",
+                    person.Name
+                );
+            }
+
+        });
+
+    }
+    catch(error) {
+        console.log(error);
+    }
+
+}
+
+cron.schedule("0 8 * * *", () => {
+    checkBirthdays();
+});
+
+app.listen(3000, () => {
+    console.log(
+        "Server Running at http://localhost:3000"
+    );
+});
